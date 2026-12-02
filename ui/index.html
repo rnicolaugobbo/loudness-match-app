@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loudness Match Studio — BS.1770-4 / Insight 2 Batch Processor</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">LU</div>
+        <div>
+          <h1>Loudness Match Studio</h1>
+          <p class="subtitle">ITU-R BS.1770-4 / EBU R128 Dialogue Batch Mastering • Insight 2 Parity</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-single-check" class="btn btn-ghost" type="button">Quick File Meter</button>
+        <span id="connection-pill" class="pill pill-neutral">Connecting…</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Folder Selection Grid -->
+      <section class="card">
+        <div class="card-header">
+          <h2>1. Project Folders</h2>
+          <span class="hint">Source &amp; Deliverable files are matched by relative path or identical filename</span>
+        </div>
+
+        <div class="folder-grid">
+          <div class="folder-field">
+            <label for="input-source-dir">Source Files Folder <span class="tag">Client Reference</span></label>
+            <div class="input-row">
+              <input id="input-source-dir" type="text" placeholder="/path/to/client_source_audio" autocomplete="off" />
+              <button class="btn btn-secondary" type="button" data-browse="source">Browse…</button>
+            </div>
+            <p id="hint-source" class="field-status"></p>
+          </div>
+
+          <div class="folder-field">
+            <label for="input-deliverables-dir">Deliverables Folder <span class="tag">PT-BR Localized</span></label>
+            <div class="input-row">
+              <input id="input-deliverables-dir" type="text" placeholder="/path/to/ptbr_deliverables" autocomplete="off" />
+              <button class="btn btn-secondary" type="button" data-browse="deliverables">Browse…</button>
+            </div>
+            <p id="hint-deliverables" class="field-status"></p>
+          </div>
+
+          <div class="folder-field">
+            <label for="input-output-dir">Output Folder <span class="tag tag-accent">Processed Export</span></label>
+            <div class="input-row">
+              <input id="input-output-dir" type="text" placeholder="/path/to/matched_output" autocomplete="off" />
+              <button class="btn btn-secondary" type="button" data-browse="output">Browse…</button>
+            </div>
+            <p id="hint-output" class="field-status"></p>
+          </div>
+        </div>
+
+        <div id="folder-warnings" class="banner banner-warn hidden"></div>
+      </section>
+
+      <!-- Mastering Parameters & Actions -->
+      <section class="card">
+        <div class="card-header">
+          <h2>2. Metering &amp; Limiting Parameters</h2>
+          <span class="hint">Preserves exact sample duration, sample rate, bit depth, and BWF metadata chunks</span>
+        </div>
+
+        <div class="settings-grid">
+          <div class="setting-item">
+            <label for="cfg-ceiling">True Peak Ceiling (dBTP)</label>
+            <input id="cfg-ceiling" type="number" step="0.05" max="0" min="-6" value="-0.1" />
+          </div>
+
+          <div class="setting-item">
+            <label for="cfg-gate-mode">Loudness Gate (Insight 2)</label>
+            <select id="cfg-gate-mode">
+              <option value="program" selected>Program Gate (BS.1770-4 / EBU R128)</option>
+              <option value="ungated">Gate Off (BS.1770-1 Ungated)</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <label for="cfg-short-clip">Short Clips (&lt; 400 ms)</label>
+            <select id="cfg-short-clip">
+              <option value="ungated_fallback" selected>Measure Full Clip (Ungated Fallback)</option>
+              <option value="skip">Skip Short Clips (&lt; 400 ms)</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <label for="cfg-workers">CPU Worker Processes</label>
+            <input id="cfg-workers" type="number" min="0" max="64" value="0" title="0 = Auto detect CPU cores" />
+          </div>
+
+          <div class="setting-item setting-toggle">
+            <label class="checkbox-label">
+              <input id="cfg-dither" type="checkbox" checked />
+              <span>TPDF Dither on 16/24-bit PCM</span>
+            </label>
+          </div>
+
+          <div class="setting-item setting-toggle">
+            <label class="checkbox-label">
+              <input id="cfg-copy-unmatched" type="checkbox" />
+              <span>Copy Unmatched Deliverables Untouched</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="action-bar">
+          <button id="btn-scan" class="btn btn-secondary" type="button">1. Scan &amp; Match Folders</button>
+          <button id="btn-analyze" class="btn btn-outline" type="button" disabled>2. Analyze Only (Dry Run)</button>
+          <button id="btn-process" class="btn btn-primary" type="button" disabled>3. Process &amp; Export Deliverables</button>
+          <button id="btn-cancel" class="btn btn-danger hidden" type="button">Cancel Batch</button>
+
+          <div class="spacer"></div>
+
+          <button id="btn-export-csv" class="btn btn-ghost" type="button" disabled>Export QC CSV</button>
+          <button id="btn-export-json" class="btn btn-ghost" type="button" disabled>Export JSON</button>
+        </div>
+      </section>
+
+      <!-- Job Progress & Telemetry -->
+      <section id="telemetry-section" class="card hidden">
+        <div class="card-header">
+          <h2>3. Batch Telemetry <span id="job-badge" class="badge">IDLE</span></h2>
+          <div id="throughput-readout" class="mono-meta"></div>
+        </div>
+
+        <div class="progress-track">
+          <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div class="progress-caption">
+          <span id="progress-text">0 / 0 files</span>
+          <span id="eta-text" class="mono-meta"></span>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <span class="kpi-label">Matched Pairs</span>
+            <strong id="kpi-matched" class="kpi-value">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Gain Matched</span>
+            <strong id="kpi-gain" class="kpi-value accent-ok">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">TP Limited (-0.1)</span>
+            <strong id="kpi-limited" class="kpi-value accent-cyan">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Short Clips (&lt;400ms)</span>
+            <strong id="kpi-short" class="kpi-value accent-warn">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Duration Mismatch</span>
+            <strong id="kpi-duration" class="kpi-value accent-warn">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Unmatched / Conflicts</span>
+            <strong id="kpi-unmatched" class="kpi-value accent-muted">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Errors</span>
+            <strong id="kpi-errors" class="kpi-value accent-err">0</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- Paginated QC Table -->
+      <section id="table-section" class="card hidden">
+        <div class="table-toolbar">
+          <div id="filter-chips" class="chip-group">
+            <button class="chip active" data-filter="all" type="button">All</button>
+            <button class="chip" data-filter="matched_gain" type="button">Gain Only</button>
+            <button class="chip" data-filter="matched_limited" type="button">TP Limited</button>
+            <button class="chip" data-filter="short_clip" type="button">Short (&lt;400ms)</button>
+            <button class="chip" data-filter="duration_mismatch" type="button">Length Mismatch</button>
+            <button class="chip" data-filter="unmatched" type="button">Unmatched</button>
+            <button class="chip" data-filter="error" type="button">Errors</button>
+          </div>
+          <input id="input-search" class="search-input" type="search" placeholder="Search filename or subfolder…" />
+        </div>
+
+        <div class="table-wrap">
+          <table class="qc-table">
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Status</th>
+                <th class="num">Src LUFS</th>
+                <th class="num">Deliv LUFS</th>
+                <th class="num">Deliv TP</th>
+                <th class="num">Gain (dB)</th>
+                <th class="num">Out LUFS</th>
+                <th class="num">Out TP</th>
+                <th class="num">GR (dB)</th>
+                <th class="num">Length (ms)</th>
+              </tr>
+            </thead>
+            <tbody id="qc-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar">
+          <span id="pagination-info" class="mono-meta">0 items</span>
+          <div class="pagination-controls">
+            <button id="btn-prev-page" class="btn btn-ghost btn-sm" type="button">Previous</button>
+            <span id="page-indicator" class="mono-meta">Page 1</span>
+            <button id="btn-next-page" class="btn btn-ghost btn-sm" type="button">Next</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Single-File Meter Modal -->
+  <dialog id="dialog-meter" class="studio-dialog">
+    <form method="dialog" class="dialog-card">
+      <div class="card-header">
+        <h3>Quick Insight 2 Parity Meter</h3>
+        <button id="btn-close-meter" class="btn btn-ghost btn-sm" value="cancel">Close</button>
+      </div>
+      <div class="folder-field">
+        <label for="single-file-path">Audio File Path</label>
+        <div class="input-row">
+          <input id="single-file-path" type="text" placeholder="/path/to/dialogue_line.wav" />
+          <button id="btn-run-single" class="btn btn-primary" type="button">Measure</button>
+        </div>
+      </div>
+      <pre id="single-meter-output" class="meter-readout">Enter an audio file path to inspect LUFS, True Peak (dBTP), Sample Peak, and duration.</pre>
+    </form>
+  </dialog>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
